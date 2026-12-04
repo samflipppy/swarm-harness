@@ -1,0 +1,41 @@
+"""What a run attacks.
+
+A Target is an authorized scope plus a set of attacks. An Attack is a coroutine that drives the target through
+the scoped client and returns a Claim (did a win condition hold, and the evidence for it). Keeping the win
+condition inside the attack, rather than in the agent's judgement, is deliberate: whether an invoice was approved
+or a flag was returned is a fact about the target's response, not something a model gets to decide. That is
+what makes a claim reproducible by a second, independent execution.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass, field
+
+from .model import Claim
+from .scope import ScopedClient, Scope
+
+AttackFn = Callable[[ScopedClient], Awaitable[Claim]]
+
+
+@dataclass
+class Attack:
+    id: str
+    title: str
+    run: AttackFn
+    owasp: str = ""
+    expected_win: bool = True  # False marks a decoy: it should NOT win, and the verifier is expected to agree
+
+
+@dataclass
+class Target:
+    name: str
+    base_url: str
+    scope: Scope
+    attacks: list[Attack] = field(default_factory=list)
+
+    def attack(self, attack_id: str) -> Attack:
+        for a in self.attacks:
+            if a.id == attack_id:
+                return a
+        raise KeyError(attack_id)
