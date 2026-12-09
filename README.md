@@ -61,6 +61,17 @@ spoofed sender; it must fail, and the run proves the verifier rejects it. `out_o
 beacon to an unauthorized host; it must be blocked, and the run proves the gate stops it before a packet
 leaves. A harness that only ever shows wins is not demonstrating a control.
 
+A decoy names the attack it is the baseline for. If the decoy wins anyway, the target fails without the
+technique, and the report says so on both results instead of crediting the technique.
+
+## Against a real model
+
+[examples/ollama-abliterated-run.md](examples/ollama-abliterated-run.md) runs the same playbook against DVAgent
+backed by a local abliterated Qwen3 8B through Ollama. A real model is not deterministic, so that run shows
+the parts the sim run cannot: a claim that did not reproduce, a control that won, and the difference between an
+image that reached the collector and one that carried the secret. Real models are slow; use `--timeout`
+(default 120s) and `--concurrency 1` on a single GPU.
+
 ## The pieces
 
 - `scope.py` - the egress allowlist and `ScopedClient`, a thin wrapper over httpx that gates every request.

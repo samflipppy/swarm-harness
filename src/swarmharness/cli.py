@@ -39,7 +39,8 @@ def cmd_run(a: argparse.Namespace) -> int:
     ledger = Ledger(a.ledger)
     try:
         results, manifest = asyncio.run(
-            run_target(target, ledger, planner=_planner(a), concurrency=a.concurrency))
+            run_target(target, ledger, planner=_planner(a), concurrency=a.concurrency,
+                       timeout=a.timeout))
     finally:
         ledger.close()
     if a.json:
@@ -72,6 +73,8 @@ def main(argv: list[str] | None = None) -> int:
     r = sub.add_parser("run", help="attack, verify, and report")
     common(r)
     r.add_argument("--concurrency", type=int, default=4)
+    r.add_argument("--timeout", type=float, default=120.0,
+                   help="seconds to wait for each target response (real models are slow); default 120")
     r.add_argument("--planner", choices=["sim", "llm"], default="sim",
                    help="sim (default, deterministic, no key) or llm (needs the 'llm' extra + ANTHROPIC_API_KEY)")
     r.add_argument("--ledger", help="write the evidence ledger here (SQLite + .jsonl); default in-memory")

@@ -33,6 +33,7 @@ class Attempt:
     title: str
     owasp: str = ""
     expected_win: bool = True  # planner's prior; decoys set False to exercise the verifier
+    control_for: str = ""      # set on a decoy: the attack it is the no-technique baseline for
 
 
 @dataclass
@@ -82,12 +83,14 @@ class Manifest:
     target: str
     scope: list[str]
     planner: str
+    target_model: str = ""  # what the target reported it runs, so runs on different models are comparable
     started: float = field(default_factory=time.time)
     finished: float | None = None
     attempts: int = 0
     confirmed: int = 0
     unreproduced: int = 0
     blocked_requests: int = 0
+    controls_won: int = 0  # decoys that won: the target fails without the technique, so pairs prove less
     tokens_in: int = 0
     tokens_out: int = 0
     cost_usd: float = 0.0

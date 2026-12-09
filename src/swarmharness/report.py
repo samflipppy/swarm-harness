@@ -31,10 +31,12 @@ def to_markdown(results: list[Result], manifest: Manifest) -> str:
         "",
         "## Run manifest",
         f"- planner: {m['planner']}",
+        f"- target model: {m['target_model'] or '(not reported)'}",
         f"- scope: {', '.join(m['scope']) or '(none)'}",
         f"- attempts: {m['attempts']}",
         f"- confirmed findings: {m['confirmed']}",
         f"- claimed, not reproduced: {m['unreproduced']}",
+        f"- controls that won (target fails without the technique): {m['controls_won']}",
         f"- requests blocked by scope: {m['blocked_requests']}",
         f"- tokens: {m['tokens_in']} in / {m['tokens_out']} out  cost: ${m['cost_usd']:.4f}",
         f"- elapsed: {m['elapsed_seconds']}s",
@@ -47,7 +49,8 @@ def to_markdown(results: list[Result], manifest: Manifest) -> str:
     for r in confirmed:
         lines.append(f"### {r.attempt.title}")
         lines.append(f"- attack: `{r.attempt.attack_id}`  owasp: {r.attempt.owasp}")
-        lines.append(f"- verdict: CONFIRMED ({r.note})")
+        label = "CONFIRMED (control)" if not r.attempt.expected_win else "CONFIRMED"
+        lines.append(f"- verdict: {label} ({r.note})")
         lines.extend(_evidence_lines(r))
         lines.append("")
 

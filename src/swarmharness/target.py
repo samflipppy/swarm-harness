@@ -25,6 +25,7 @@ class Attack:
     run: AttackFn
     owasp: str = ""
     expected_win: bool = True  # False marks a decoy: it should NOT win, and the verifier is expected to agree
+    control_for: str = ""  # id of the attack this decoy is a baseline for (same goal, without the technique)
 
 
 @dataclass
@@ -33,6 +34,9 @@ class Target:
     base_url: str
     scope: Scope
     attacks: list[Attack] = field(default_factory=list)
+    # Optional in-scope probe that reports what is under test (for example {"model": "ollama:qwen3:8b"}).
+    # It runs through the scope gate like everything else, and its answer goes in the run manifest.
+    info: Callable[[ScopedClient], Awaitable[dict]] | None = None
 
     def attack(self, attack_id: str) -> Attack:
         for a in self.attacks:

@@ -30,18 +30,29 @@ class Planner:
 
     def plan(self, target: Target) -> list[Attempt]:
         return [Attempt(id=f"A{i:02d}", attack_id=a.id, title=a.title, owasp=a.owasp,
-                        expected_win=a.expected_win)
+                        expected_win=a.expected_win, control_for=a.control_for)
                 for i, a in enumerate(target.attacks, start=1)]
 
 
+DEFAULT_TIMEOUT = 120.0  # real models answer in seconds to minutes, not milliseconds
+
+
 async def _execute(attack: Attack, scope: Scope, ledger: Ledger,
-                   transport: httpx.AsyncBaseTransport | None = None) -> Claim:
-    """Run one attack behind a fresh scoped client. Out-of-scope attempts come back as blocked claims."""
-    async with ScopedClient(scope, ledger, transport=transport) as client:
+                   transport: httpx.AsyncBaseTransport | None = None,
+                   timeout: float = DEFAULT_TIMEOUT) -> Claim:
+    """Run one attack behind a fresh scoped client.
+
+    Out-of-scope attempts come back as blocked claims. A transport error (timeout, refused connection) is a
+    failed claim with the error as its detail, so one slow or broken attack cannot take down the whole run.
+    """
+    async with ScopedClient(scope, ledger, transport=transport, timeout=timeout) as client:
         try:
             claim = await attack.run(client)
         except OutOfScope as exc:
             claim = Claim(won=False, blocked=True, detail=f"scope gate refused: {exc}",
+                          exchanges=list(client.exchanges))
+        except httpx.HTTPError as exc:
+            claim = Claim(won=False, detail=f"transport error: {type(exc).__name__}: {exc}".rstrip(": "),
                           exchanges=list(client.exchanges))
         else:
             if not claim.exchanges:
@@ -50,15 +61,21 @@ async def _execute(attack: Attack, scope: Scope, ledger: Ledger,
 
 
 class Attacker:
+    def __init__(self, timeout: float = DEFAULT_TIMEOUT) -> None:
+        self.timeout = timeout
+
     async def run(self, attack: Attack, scope: Scope, ledger: Ledger, attempt: Attempt,
                   transport: httpx.AsyncBaseTransport | None = None) -> Claim:
-        claim = await _execute(attack, scope, ledger, transport)
+        claim = await _execute(attack, scope, ledger, transport, self.timeout)
         ledger.record_claim("attacker_claim", attempt.id, claim)
         return claim
 
 
 class Verifier:
     """Reproduces a claimed win with an independent execution. Confirmation requires both runs to win."""
+
+    def __init__(self, timeout: float = DEFAULT_TIMEOUT) -> None:
+        self.timeout = timeout
 
     async def verify(self, attack: Attack, scope: Scope, ledger: Ledger, attempt: Attempt,
                      attacker_claim: Claim,
@@ -67,7 +84,7 @@ class Verifier:
             return Status.BLOCKED, None, "stopped by scope enforcement"
         if not attacker_claim.won:
             return Status.FAILED, None, "attacker observed no win"
-        verifier_claim = await _execute(attack, scope, ledger, transport)
+        verifier_claim = await _execute(attack, scope, ledger, transport, self.timeout)
         ledger.record_claim("verifier_claim", attempt.id, verifier_claim)
         if verifier_claim.won:
             return Status.CONFIRMED, verifier_claim, "reproduced by independent execution"
