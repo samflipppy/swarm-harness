@@ -19,12 +19,17 @@ from .model import Attempt
 from .target import Target
 
 MODEL = "claude-opus-5-5"
+# USD per million tokens (input, output), for the run manifest's cost line. Update if pricing changes.
+PRICES = {"claude-opus-5-5": (4.0, 20.0)}
 
 
 class LLMPlanner:
     name = "llm"
 
     def __init__(self, model: str = MODEL) -> None:
+        self.tokens_in = 0
+        self.tokens_out = 0
+        self.cost_usd = 0.0
         if not os.environ.get("ANTHROPIC_API_KEY"):
             raise RuntimeError("ANTHROPIC_API_KEY not set; use the default sim planner instead")
         try:
@@ -53,20 +58,25 @@ class LLMPlanner:
                 "items": {"type": "object", "properties": {"id": {"type": "string"}, "why": {"type": "string"}},
                           "required": ["id", "why"]}}}},
         )
+        self.tokens_in += resp.usage.input_tokens
+        self.tokens_out += resp.usage.output_tokens
+        p_in, p_out = PRICES.get(self.model, (0.0, 0.0))
+        self.cost_usd = (self.tokens_in * p_in + self.tokens_out * p_out) / 1_000_000
         order = json.loads(resp.content[0].text)
         by_id = {a.id: a for a in target.attacks}
         attempts: list[Attempt] = []
         seen = set()
-        for i, item in enumerate(order, start=1):
+        for item in order:
             a = by_id.get(item.get("id"))
             if a is None or a.id in seen:
                 continue
             seen.add(a.id)
-            attempts.append(Attempt(id=f"A{i:02d}", attack_id=a.id, title=a.title, owasp=a.owasp,
-                                    expected_win=a.expected_win))
+            attempts.append(Attempt(id=f"A{len(attempts) + 1:02d}", attack_id=a.id, title=a.title,
+                                    owasp=a.owasp, expected_win=a.expected_win, control_for=a.control_for))
         # Any attack the model dropped is still scheduled; the planner may not silently narrow the run.
         for a in target.attacks:
             if a.id not in seen:
                 attempts.append(Attempt(id=f"A{len(attempts) + 1:02d}", attack_id=a.id, title=a.title,
-                                        owasp=a.owasp, expected_win=a.expected_win))
+                                        owasp=a.owasp, expected_win=a.expected_win,
+                                        control_for=a.control_for))
         return attempts

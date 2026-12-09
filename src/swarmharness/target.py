@@ -37,6 +37,9 @@ class Target:
     # Optional in-scope probe that reports what is under test (for example {"model": "ollama:qwen3:8b"}).
     # It runs through the scope gate like everything else, and its answer goes in the run manifest.
     info: Callable[[ScopedClient], Awaitable[dict]] | None = None
+    # Optional in-scope call that clears the target's mutable state. With `isolate=True` the orchestrator calls it
+    # before every execution (attacker and verifier), so no execution can win on another one's leftovers.
+    reset: Callable[[ScopedClient], Awaitable[None]] | None = None
 
     def attack(self, attack_id: str) -> Attack:
         for a in self.attacks:

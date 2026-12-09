@@ -5,7 +5,8 @@ The design follows three rules that matter when automated agents attack a target
      every request goes through a network gate with an allowlist, not because a prompt asked them not to.
   2. Volume is separated from evidence. Agents may make many attempts; an attempt becomes a finding only
      after an independent verifier reproduces it.
-  3. Every run is accountable. Model, version, token cost and wall-clock time are recorded per run.
+  3. Every run is accountable. Scope, planner, the target's reported model, counts and wall-clock time are
+     recorded per run, with token use and cost when a model planner ran.
 """
 
 from __future__ import annotations
@@ -48,6 +49,9 @@ class Exchange:
     response_summary: str = ""
     reason: str = ""  # why blocked, if blocked
     ts: float = field(default_factory=time.time)
+    attempt_id: str = ""  # which attempt made this request ("" for the target probe)
+    phase: str = ""       # probe | attacker | verifier
+    id: int | None = None  # ledger row id, set when recorded
 
 
 @dataclass
@@ -83,11 +87,12 @@ class Manifest:
     target: str
     scope: list[str]
     planner: str
+    run_id: str = ""
     target_model: str = ""  # what the target reported it runs, so runs on different models are comparable
     started: float = field(default_factory=time.time)
     finished: float | None = None
     attempts: int = 0
-    confirmed: int = 0
+    confirmed: int = 0     # reproduced wins of real attacks; controls that won are counted separately
     unreproduced: int = 0
     blocked_requests: int = 0
     controls_won: int = 0  # decoys that won: the target fails without the technique, so pairs prove less
